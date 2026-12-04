@@ -79,7 +79,7 @@ def tcmb_day(d):
 
 def tcmb_fx():
     fx = json.loads(FX_FILE.read_text()) if FX_FILE.exists() else {}
-    d = dt.date.fromisoformat(max(fx)) + dt.timedelta(days=1) if fx else dt.date(2004, 12, 1)
+    d = dt.date.fromisoformat(max(fx)) + dt.timedelta(days=1) if fx else dt.date(2005, 1, 1)
     today = dt.datetime.now(dt.UTC).date()
     added = 0
     try:
