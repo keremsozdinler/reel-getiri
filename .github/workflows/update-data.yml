@@ -1,0 +1,40 @@
+name: Verileri güncelle
+
+on:
+  schedule:
+    # Her gün 19:23 UTC (22:23 Türkiye): BIST kapanışından sonra
+    - cron: "23 19 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fiyatları ve TÜFE'yi çek, sayfayı yeniden üret
+        run: python scripts/build.py
+
+      - name: Değiştiyse kaydet ve yükle
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "Değişiklik yok."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Verileri güncelle ($(date -u +%Y-%m-%d))"
+          git push

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel Getiri Hesaplayıcı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, sade ve işe odaklı bir hesap aracı
+   IDEA banka dekontu gibi sakin bir sonuç fişi: solda girdiler, sağda sonuç
+   PICTURE açık gri sonuç kartı: büyük reel getiri, "yatırımın × / fiyatlar ×" yarışı, altında tüm varlıkların karşılaştırması
+   COLOUR beyaz / gece #101114, koyu mürekkep, sakin yeşil #1f6f5c vurgu, kırmızı sadece kayıpta ve enflasyonda
+   TYPE Plus Jakarta Sans tek aile, ağırlıklarla hiyerarşi
+   LAYOUT laptop: başlık ve sekmeler üstte, form sol, kart sağ, tablo altta; telefon: başlık, kart, form, altta sabit mini sonuç */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101114);--ink:light-dark(#1a1c20,#e6e7ea);--mute:light-dark(#6a6e76,#9a9ea7);
+--fld:light-dark(#f4f5f6,#1a1c21);--card:light-dark(#f4f5f6,#17191d);--line:light-dark(#e3e5e8,#2a2d33);
+--acc:light-dark(#1f6f5c,#7fcdb3);--pos:light-dark(#1f7a4d,#7fcf9f);--neg:light-dark(#b93a2e,#f0948a);--soft:light-dark(#c9ccd2,#4a4e57)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.03em;margin:0;font-weight:800}
+h2{font-size:22px;letter-spacing:-.02em;margin:0 0 10px;font-weight:700}
+.top p{margin:8px 0 20px;color:var(--mute);font-size:17px;max-width:52ch}
+.tabs{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--fld);border-radius:999px;padding:4px}
+.tabs button{border:0;background:transparent;color:var(--mute);font:700 15px "Plus Jakarta Sans",sans-serif;border-radius:999px;padding:0 18px;min-height:44px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+[hidden]{display:none!important}
+.calc{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:860px){.calc{grid-template-columns:minmax(0,1fr)}.card{order:-1}}
+form{display:grid;gap:18px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+label,.lbl{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+label small,.lbl small{font-weight:400;color:var(--mute);font-size:13px}
+.in{display:flex;align-items:center;background:var(--fld);border:2px solid transparent;border-radius:14px;padding:0 14px;transition:border-color .15s}
+.in:focus-within{border-color:var(--acc)}
+.in input,.in select{flex:1;border:0;background:transparent;color:var(--ink);font:600 17px "Plus Jakarta Sans",sans-serif;padding:12px 0;min-height:48px;outline:none;width:100%}
+.in select{cursor:pointer;appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='2'/%3E%3C/svg%3E") no-repeat right center}
+.in select option{color:#1a1c20;background:#fff}
+.in span{color:var(--mute);font-size:15px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips.first{margin-top:0}
+.chip{border:0;background:var(--fld);color:var(--ink);border-radius:999px;padding:0 14px;font:600 14px "Plus Jakarta Sans",sans-serif;cursor:pointer;min-height:40px}
+.chip:hover{background:color-mix(in srgb,var(--acc) 12%,var(--fld))}
+.chip[aria-pressed=true]{background:var(--acc);color:var(--bg)}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--fld);border-radius:14px;padding:12px 14px;cursor:pointer;min-height:56px}
+.sw span{font-weight:600;font-size:15px}.sw small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.sw input{appearance:none;flex:none;width:48px;height:28px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0;transition:background .2s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0003}
+.sw input:checked{background:var(--acc)}.sw input:checked::after{transform:translateX(20px)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:clamp(22px,3vw,34px);position:sticky;top:16px}
+@media(max-width:860px){.card{position:static}}
+.card .lab{font-size:15px;color:var(--mute);font-weight:600}
+.big{font-weight:800;font-size:clamp(60px,10vw,112px);line-height:.95;letter-spacing:-.04em;white-space:nowrap;margin-top:4px}
+.hand{font-size:14px;color:var(--mute);margin:10px 0 0}
+.verdict{display:inline-block;margin:14px 0 22px;background:color-mix(in srgb,currentColor 12%,transparent);border-radius:99px;padding:6px 14px;font-weight:600;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:24px}
+@media(max-width:480px){.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stats div:last-child{grid-column:1/-1}}
+.stat{background:var(--bg);border-radius:14px;padding:12px}
+.stat small{display:block;font-size:13px;color:var(--mute)}
+.stat b{font-size:clamp(17px,2.1vw,21px);font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.6em;align-items:center;gap:10px;font-size:14px}
+@media(max-width:420px){.bar{grid-template-columns:7em minmax(0,1fr) 4.4em;font-size:13px}}
+.track{height:12px;background:var(--line);border-radius:99px;overflow:hidden}
+.fill{height:100%;border-radius:99px;transition:width .45s cubic-bezier(.3,.7,.2,1)}
+.bar em{font-style:normal;text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.fill,.sw input,.sw input::after{transition:none}}
+.need{margin:22px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:15px;color:var(--mute)}
+.need b{color:var(--ink);font-size:18px;white-space:nowrap}
+.lower{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(20px,3vw,40px);border-top:1px solid var(--line)}
+@media(max-width:760px){.lower{grid-template-columns:minmax(0,1fr)}}
+.lower p{margin:0 0 12px;max-width:62ch}
+.formula{font-weight:600;font-size:clamp(17px,2.2vw,21px);background:var(--fld);border-radius:14px;padding:14px 18px;margin:14px 0;overflow-x:auto;white-space:nowrap}
+@media(max-width:600px){.formula{font-size:15px;padding:12px 14px}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:11px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:600}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal}
+th:last-child,td:last-child{padding-right:0}
+td{font-weight:600}td:first-child{font-weight:500}
+tr.me td{color:var(--acc);font-weight:700}
+.tbl td:last-child{font-weight:600}
+ul.notes{margin:0;padding-left:18px;color:var(--mute);font-size:14px}
+ul.notes li{margin-bottom:6px}
+.muted{color:var(--mute);font-size:14px}
+footer{color:var(--mute);font-size:13px;padding-top:0}
+footer p{margin:0;max-width:80ch}
+.pill{display:none}
+@media(max-width:860px){.pill{display:flex;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:99px;padding:10px 18px;gap:10px;align-items:baseline;font-size:14px;box-shadow:0 6px 20px #0004;transition:opacity .2s;z-index:5;white-space:nowrap}.pill b{font-size:19px}.pill.off{opacity:0;pointer-events:none}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td:first-child{font-weight:700}.stack td+td::before{content:attr(data-l);color:var(--mute);font-weight:500;text-align:left}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:16px"><div class="wrap top">
+  <h1>Paran gerçekten büyüyor mu?</h1>
+  <p>Altın, dolar, borsa ya da mevduat: enflasyonu düşünce gerçekte ne kazandığını gör.</p>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="t-gecmis" data-t="gecmis" aria-controls="gecmis">Geçmişteki yatırımım</button>
+    <button type="button" role="tab" id="t-mevduat" data-t="mevduat" aria-controls="mevduat">Mevduat faizi</button>
+  </div>
+</div></header>
+
+<main>
+<div id="gecmis" role="tabpanel" aria-labelledby="t-gecmis">
+<section class="band" style="padding-top:12px"><div class="wrap calc">
+<form id="hf" autocomplete="off">
+  <div><div class="lbl" id="al">Ne aldın?</div>
+    <div class="chips first" id="ac" role="group" aria-labelledby="al"></div></div>
+  <div><div class="lbl">Ne zaman aldın?</div>
+    <div class="row2">
+      <div class="in"><select id="hm" aria-label="Ay"></select></div>
+      <div class="in"><select id="hy" aria-label="Yıl"></select></div>
+    </div></div>
+  <div><label for="ha">Kaç TL'lik aldın?</label>
+    <div class="in"><input id="ha" inputmode="decimal" value="10.000"><span>TL</span></div></div>
+  <div id="ob" hidden><label for="hv">Bugün kaç TL ediyor? <small>· hisse, fon ya da başka bir şey</small></label>
+    <div class="in"><input id="hv" inputmode="decimal" placeholder="Örn. 45.000"><span>TL</span></div></div>
+</form>
+
+<aside class="card" id="hcard" aria-live="polite">
+  <div class="lab" id="hlab">Bugüne kadarki reel getirin</div>
+  <div class="big" id="hbig">—</div>
+  <p class="hand" id="hhand"></p>
+  <span class="verdict" id="hver">—</span>
+  <div class="stats">
+    <div class="stat"><small>Bugünkü değeri</small><b id="h1">—</b></div>
+    <div class="stat"><small>Enflasyon kadar artsaydı</small><b id="h2">—</b></div>
+    <div class="stat"><small>Gerçek kazanç</small><b id="h3">—</b></div>
+  </div>
+  <div class="bars" id="hbars"></div>
+  <p class="need" id="hnote"></p>
+</aside>
+</div></section>
+
+<section class="band"><div class="wrap lower">
+<div>
+  <h2 id="ct">Aynı parayla başka ne alabilirdin?</h2>
+  <table class="stack"><thead><tr><th>Varlık</th><th>Bugünkü değeri</th><th>Reel getiri</th><th>Yıllık reel</th></tr></thead><tbody id="cmp"></tbody></table>
+</div>
+<div>
+  <h2>Hesap nasıl yapılıyor?</h2>
+  <ul class="notes">
+    <li>Alış fiyatı, seçtiğin ayın ortalama fiyatı. Güncel fiyat <span id="asof"></span> tarihli.</li>
+    <li>Enflasyon, TÜİK TÜFE'sinden, alış ayından son açıklanan aya kadar (şu an <span class="cpil"></span>).</li>
+    <li>Gram altın ve gümüş, ons fiyatı × dolar kuru ÷ 31,1 ile bulunuyor. Kuyumcu makası dahil değil.</li>
+    <li>BIST 100'de temettüler dahil değil. Komisyon ve vergi hiçbirinde yok.</li>
+    <li>Geçmiş getiri, gelecekteki getiriyi göstermez.</li>
+  </ul>
+</div>
+</div></section>
+</div>
+
+<div id="mevduat" role="tabpanel" aria-labelledby="t-mevduat" hidden>
+<section class="band" style="padding-top:12px"><div class="wrap calc">
+<form id="f" autocomplete="off">
+  <div><label for="p">Yatırdığın para</label>
+    <div class="in"><input id="p" inputmode="decimal" value="100.000"><span>TL</span></div></div>
+  <div class="row2">
+    <div><label for="r">Yıllık faiz <small>(brüt)</small></label>
+      <div class="in"><input id="r" inputmode="decimal" value="37,5"><span>%</span></div></div>
+    <div><label for="i">Enflasyon</label>
+      <div class="in"><input id="i" inputmode="decimal" value="30,08"><span>%</span></div></div>
+  </div>
+  <div><label for="d">Vade</label>
+    <div class="in"><input id="d" inputmode="numeric" value="32"><span>gün</span></div>
+    <div class="chips" id="dc"></div></div>
+  <div><label for="s">Stopaj <small>· vadeye göre kendisi değişir</small></label>
+    <div class="in"><input id="s" inputmode="decimal" value="17,5"><span>%</span></div></div>
+  <label class="sw" for="m"><span>Faizi geri yatırıyorum<small>Kapatırsan her vade sonu faizi çekmiş sayılırsın</small></span><input type="checkbox" role="switch" id="m" checked></label>
+</form>
+
+<aside class="card" id="card" aria-live="polite">
+  <div class="lab">1 yıllık reel getirin</div>
+  <div class="big" id="big">—</div>
+  <p class="hand" id="hand"></p>
+  <span class="verdict" id="verdict">—</span>
+  <div class="stats">
+    <div class="stat"><small>Yıl sonu bakiye</small><b id="k1">—</b></div>
+    <div class="stat"><small>Bugünün parasıyla</small><b id="k2">—</b></div>
+    <div class="stat"><small>Gerçek kazanç</small><b id="k3">—</b></div>
+  </div>
+  <div class="bars" id="bars"></div>
+  <p class="need" id="need"></p>
+</aside>
+</div></section>
+
+<section class="band"><div class="wrap lower">
+<div>
+  <h2>Stopaj oranları</h2>
+  <table class="tbl"><tbody>
+    <tr><td>6 aya kadar</td><td>%17,5</td></tr>
+    <tr><td>1 yıla kadar</td><td>%15</td></tr>
+    <tr><td>1 yıldan uzun</td><td>%10</td></tr>
+  </tbody></table>
+</div>
+<div>
+  <h2>Varsayımlar</h2>
+  <p class="muted">Hesap 1 yıl için ve faiz yıl boyunca aynı kalırsa diye yapılıyor. Stopaj oranları TL mevduat için, değişebiliyor; bankandan kontrol et.</p>
+</div>
+</div></section>
+</div>
+</main>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Neden direkt çıkarmıyoruz?</h2>
+  <p style="margin:0;max-width:68ch">Paran %40 arttı, enflasyon %30 ise kazanç %10 değil. Enflasyon sadece anaparayı değil, kazancı da eritiyor. O yüzden bölme yapılıyor:</p>
+  <div class="formula">reel = (1 + getiri) ÷ (1 + enflasyon) − 1</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<p>Fiyatlar: Yahoo Finance. Enflasyon: TÜİK TÜFE, TCMB üzerinden (son veri <span class="cpil"></span>: yıllık <span id="yoy"></span>). Veriler her gün otomatik güncellenir. Örnek mevduat faizi Kasım 2026'daki 32 günlük tekliflerden. Yatırım tavsiyesi değildir.</p>
+</div></footer>
+
+<div class="pill off" id="pill"><span>Reel getiri</span><b id="pv">—</b></div>
+
+<script>
+{
+const D=/*DATA*/;
+const $=id=>document.getElementById(id);
+const num=v=>{let s=String(v).trim().replace(/\s/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s);return isFinite(n)?n:NaN};
+const fmt=(n,d=0)=>n.toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const tl=n=>isFinite(n)?fmt(Math.round(n))+' TL':'—';
+const pc=(n,d=1)=>isFinite(n)?(n<0?'−':'')+'%'+fmt(Math.abs(n*100),d):'—';
+const pcx=n=>pc(n,Math.abs(n)>=1?0:1);
+const sg=n=>(n>=0?'+':'−')+tl(Math.abs(n));
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const load=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+const AY=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+
+/* ---------- sekmeler ---------- */
+let tab='gecmis';
+const pill={vis:{},val:{gecmis:'—',mevduat:'—'}};
+function showPill(){$('pv').textContent=pill.val[tab];$('pill').classList.toggle('off',!!pill.vis[tab])}
+function setTab(t,push){
+  tab=t==='mevduat'?'mevduat':'gecmis';
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===tab)));
+  $('gecmis').hidden=tab!=='gecmis';$('mevduat').hidden=tab!=='mevduat';
+  if(push&&location.hash!=='#'+tab)location.hash=tab;
+  store('rgtab',tab);showPill();
+}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t,true)});
+addEventListener('hashchange',()=>setTab(location.hash.slice(1)));
+
+/* ---------- geçmiş yatırım ---------- */
+const A=[['altin','Gram altın'],['gumus','Gram gümüş'],['usd','Dolar'],['eur','Euro'],['bist','BIST 100'],['btc','Bitcoin'],['diger','Diğer']];
+const NAME=Object.fromEntries(A);
+const UNIT={altin:'1 gram altın',gumus:'1 gram gümüş',usd:'1 dolar',eur:'1 euro',bist:'BIST 100',btc:'1 bitcoin'};
+const N=D.cpi.length,last=N-1,Y0=2005;
+const now=new Date(D.asof+'T12:00:00Z');
+$('asof').textContent=`${now.getUTCDate()} ${AY[now.getUTCMonth()]} ${now.getUTCFullYear()}`;
+const cpiL=`${AY[last%12]} ${Y0+Math.floor(last/12)}`;document.querySelectorAll('.cpil').forEach(e=>e.textContent=cpiL);
+const yoyS=fmt(D.yoy,2);$('yoy').textContent='%'+yoyS;
+let asset='altin';
+$('ac').innerHTML=A.map(([k,n])=>`<button type="button" class="chip" data-a="${k}" aria-pressed="false">${n}</button>`).join('');
+$('hm').innerHTML=AY.map((a,i)=>`<option value="${i+1}">${a}</option>`).join('');
+const yrs=[];for(let y=Y0+Math.floor(last/12);y>=Y0;y--)yrs.push(y);
+$('hy').innerHTML=yrs.map(y=>`<option>${y}</option>`).join('');
+const hs=load('rg3');
+$('hm').value='1';$('hy').value='2020';
+if(hs){if(NAME[hs.a])asset=hs.a;if(hs.y)$('hy').value=hs.y;if(hs.m)$('hm').value=hs.m;if(hs.amt!=null)$('ha').value=hs.amt;if(hs.v!=null)$('hv').value=hs.v}
+const pv=(k,v)=>k==='bist'?fmt(v,0)+' puan':tl(v>=100?v:NaN).replace('—',fmt(v,2)+' TL');
+function one(k,i,amt){
+  const pb=D.p[k]&&D.p[k][i],pn=D.now[k];
+  if(k==='nakit')return res(amt,amt,i);
+  if(!pb)return null;
+  return res(amt,amt*pn/pb,i,pb,pn);
+}
+function res(amt,val,i,pb,pn){
+  const inf=D.cpi[last]/D.cpi[i],need=amt*inf,real=val/need-1;
+  const y=Y0+Math.floor(i/12),m=i%12;
+  const yrs=(now-Date.UTC(y,m,15))/(365.25*864e5);
+  return{val,need,real,inf,nom:val/amt-1,gain:val-need,ann:yrs>=1?Math.pow(1+real,1/yrs)-1:NaN,pb,pn,yrs};
+}
+function hrender(){
+  let y=+$('hy').value,m=+$('hm').value;
+  const lastY=Y0+Math.floor(last/12),lastM=last%12+1;
+  [...$('hm').options].forEach(o=>o.disabled=y===lastY&&+o.value>lastM);
+  if(y===lastY&&m>lastM){m=lastM;$('hm').value=String(m)}
+  const i=(y-Y0)*12+m-1,amt=num($('ha').value),when=`${AY[m-1]} ${y}`;
+  document.querySelectorAll('#ac .chip').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.a===asset)));
+  $('ob').hidden=asset!=='diger';
+  store('rg3',{a:asset,y,m,amt:$('ha').value,v:$('hv').value});
+  $('ct').textContent=`${when}: ${isFinite(amt)&&amt>0?tl(amt)+' ile':'aynı parayla'} ne alsan ne olurdu?`;
+  let r=null,msg='';
+  if(!isFinite(amt)||amt<=0)msg='Tutarı yaz';
+  else if(asset==='diger'){const v=num($('hv').value);if(isFinite(v)&&v>=0)r=res(amt,v,i);else msg='Bugünkü değerini yaz'}
+  else{r=one(asset,i,amt);if(!r)msg=asset==='btc'?'Bitcoin verisi Eylül 2014\'ten başlıyor':'Bu tarih için veri yok'}
+  if(!r){['hbig','h1','h2','h3'].forEach(k=>$(k).textContent='—');$('hbig').style.color='';$('hver').textContent=msg;$('hver').style.color='var(--mute)';$('hhand').textContent='';$('hbars').innerHTML='';$('hnote').textContent='';pill.val.gecmis='—'}
+  else{
+    const col=r.real>=0?'var(--pos)':'var(--neg)';
+    $('hbig').textContent=pcx(r.real);$('hbig').style.color=col;$('hver').style.color=col;
+    $('hver').textContent=r.real>=0?'Enflasyonu yendin':'Enflasyona yenildin';
+    $('hhand').textContent=isFinite(r.ann)?`Alıştan bu yana yılda ortalama ${pc(r.ann)} reel.`:'Alıştan bu yana 1 yıldan kısa süre geçti.';
+    $('h1').textContent=tl(r.val);$('h2').textContent=tl(r.need);$('h3').textContent=sg(r.gain);$('h3').style.color=col;
+    const mv=r.val/amt,mi=r.inf,mx=Math.max(mv,mi);
+    $('hbars').innerHTML=[['Paran',mv,col],['Fiyatlar',mi,'var(--soft)']].map(([l,v,c])=>`<div class="bar"><span>${l}</span><div class="track"><div class="fill" style="width:${v/mx*100}%;background:${c}"></div></div><em>${fmt(v,v>=10?1:2)}×</em></div>`).join('');
+    $('hnote').innerHTML=asset==='diger'?`Yatırdığın para ${fmt(mv,2)} katına çıktı, aynı sürede fiyatlar ${fmt(mi,2)} katına.`:`${UNIT[asset]}: ${when} ortalaması <b>${pv(asset,r.pb)}</b>, bugün <b>${pv(asset,r.pn)}</b>.`;
+    pill.val.gecmis=pcx(r.real);
+  }
+  const rows=A.filter(([k])=>k!=='diger').map(([k,n])=>[k,n,isFinite(amt)&&amt>0?one(k,i,amt):null]);
+  rows.push(['nakit','Yastık altı TL',isFinite(amt)&&amt>0?one('nakit',i,amt):null]);
+  if(asset==='diger'&&r)rows.push(['diger','Senin yatırımın',r]);
+  rows.sort((a,b)=>(b[2]?b[2].real:-1e9)-(a[2]?a[2].real:-1e9));
+  $('cmp').innerHTML=rows.map(([k,n,x])=>`<tr class="${k===asset?'me':''}"><td>${n}</td>${x?`<td data-l="Bugünkü değeri">${tl(x.val)}</td><td data-l="Reel getiri" style="color:${x.real>=0?'var(--pos)':'var(--neg)'}">${pcx(x.real)}</td><td data-l="Yıllık reel">${isFinite(x.ann)?pc(x.ann):'—'}</td>`:`<td data-l="Bugünkü değeri">veri yok</td><td data-l="Reel getiri">—</td><td data-l="Yıllık reel">—</td>`}</tr>`).join('');
+  showPill();
+}
+$('ac').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;asset=b.dataset.a;hrender();if(asset==='diger'&&!$('hv').value)$('hv').focus()});
+$('hf').addEventListener('input',hrender);$('hf').addEventListener('change',hrender);
+$('hf').addEventListener('submit',e=>e.preventDefault());
+['ha','hv'].forEach(id=>$(id).addEventListener('blur',()=>{const n=num($(id).value);if(isFinite(n))$(id).value=fmt(n,0)}));
+
+/* ---------- mevduat ---------- */
+const vades=[[32,'32 gün'],[92,'3 ay'],[181,'6 ay'],[365,'1 yıl'],[730,'2 yıl']];
+const ids=['p','r','d','s','i'];
+let stopajTouched=false;
+if(!load('rg2'))$('i').value=yoyS;
+const sv=load('rg2');if(sv){ids.forEach(k=>{if(sv[k]!=null)$(k).value=sv[k]});$('m').checked=sv.m!==false;stopajTouched=!!sv.t}
+const autoStopaj=d=>d<=182?17.5:d<=365?15:10;
+const setStopaj=d=>{if(!stopajTouched&&isFinite(d))$('s').value=String(autoStopaj(d)).replace('.',',')};
+function calc(P,r,d,s,inf,re){
+  const net=r*d/365*(1-s);
+  const ann=re?Math.pow(1+net,365/d)-1:net*365/d;
+  const real=(1+ann)/(1+inf)-1;
+  return{ann,real,end:P*(1+ann),today:P*(1+ann)/(1+inf),gain:P*real};
+}
+function render(){
+  const P=num($('p').value),r=num($('r').value)/100,d=Math.max(1,Math.round(num($('d').value))),s=num($('s').value)/100,inf=num($('i').value)/100,re=$('m').checked;
+  document.querySelectorAll('#dc .chip').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===d)));
+  store('rg2',{p:$('p').value,r:$('r').value,d:$('d').value,s:$('s').value,i:$('i').value,m:re,t:stopajTouched});
+  if(![P,r,d,s,inf].every(isFinite)){
+    ['big','k1','k2','k3'].forEach(k=>$(k).textContent='—');pill.val.mevduat='—';
+    $('verdict').textContent='Tüm kutulara sayı yaz';$('hand').textContent='';$('bars').innerHTML='';$('need').textContent='';showPill();return}
+  const c=calc(P,r,d,s,inf,re);
+  const col=c.real>=0?'var(--pos)':'var(--neg)';$('big').textContent=pc(c.real);$('big').style.color=col;$('verdict').style.color=col;pill.val.mevduat=pc(c.real);
+  $('hand').textContent=`Faizden enflasyonu direkt çıkarsan ${pc(r-inf)} bulurdun.`;
+  $('verdict').textContent=c.real>=0?'Enflasyonu yeniyorsun':'Enflasyon seni yeniyor';
+  $('k1').textContent=tl(c.end);$('k2').textContent=tl(c.today);
+  $('k3').textContent=sg(c.gain);$('k3').style.color=col;
+  const gross=re?Math.pow(1+r*d/365,365/d)-1:r;
+  const rows=[['Brüt faiz',gross,'var(--soft)'],['Vergi sonrası',c.ann,'var(--acc)'],['Enflasyon',inf,'var(--neg)'],['Reel getiri',c.real,col]];
+  const mx=Math.max(...rows.map(x=>Math.abs(x[1])),0.0001);
+  $('bars').innerHTML=rows.map(([l,v,cl])=>`<div class="bar"><span>${l}</span><div class="track"><div class="fill" style="width:${Math.abs(v)/mx*100}%;background:${cl}"></div></div><em>${pc(v)}</em></div>`).join('');
+  const per=re?Math.pow(1+inf,d/365)-1:inf*d/365;
+  const need=s<1?per/(1-s)*365/d:NaN;
+  $('need').innerHTML=`Bu vade ve vergiyle başa baş için en az <b>${pc(need,2)}</b> brüt faiz lazım.`;
+  showPill();
+}
+$('dc').innerHTML=vades.map(([v,l])=>`<button type="button" class="chip" data-d="${v}" aria-pressed="false">${l}</button>`).join('');
+$('dc').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;$('d').value=b.dataset.d;setStopaj(+b.dataset.d);render()});
+$('s').addEventListener('input',()=>{stopajTouched=true});
+$('d').addEventListener('input',()=>setStopaj(num($('d').value)));
+$('f').addEventListener('input',render);
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('p').addEventListener('blur',()=>{const n=num($('p').value);if(isFinite(n))$('p').value=fmt(n,0)});
+
+/* ---------- başlat ---------- */
+if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{es.forEach(e=>{pill.vis[e.target.id==='hcard'?'gecmis':'mevduat']=e.isIntersecting});showPill()},{threshold:.2});io.observe($('hcard'));io.observe($('card'))}
+hrender();render();
+setTab(location.hash==='#mevduat'||location.hash==='#gecmis'?location.hash.slice(1):(load('rgtab')||'gecmis'));
+}
+</script>
+</body>
+</html>
