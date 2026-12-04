@@ -5,6 +5,13 @@ on:
     # Her gün 19:23 UTC (22:23 Türkiye): BIST kapanışından sonra
     - cron: "23 19 * * *"
   workflow_dispatch: {}
+  # Şablon, betik ya da bu dosya değişince sayfayı hemen yeniden üret
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - ".github/workflows/update-data.yml"
 
 permissions:
   contents: write
