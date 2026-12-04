@@ -36,12 +36,12 @@ jobs:
 
       - name: Değiştiyse kaydet ve yükle
         run: |
-          if git diff --quiet -- index.html; then
+          if git diff --quiet -- index.html data/; then
             echo "Değişiklik yok."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html
+          git add index.html data/
           git commit -m "Verileri güncelle ($(date -u +%Y-%m-%d))"
           git push

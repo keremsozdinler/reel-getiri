@@ -1,20 +1,25 @@
 """Fiyat ve enflasyon verilerini çekip index.html'i şablondan yeniden üretir.
 
-Fiyatlar: Yahoo Finance (günlük kapanışlardan aylık ortalama + son fiyat).
+Dolar ve euro: TCMB günlük döviz satış kurları (data/tcmb_fx.json'da birikir,
+her çalışmada sadece eksik günler indirilir).
+Altın, gümüş, BIST 100, Bitcoin: Yahoo Finance (USD fiyatlar TCMB kuruyla TL'ye çevrilir).
 Enflasyon: TCMB TÜFE sayfası (aylık % değişimler zincirlenir, Aralık 2004 = 100).
-TCMB'ye ulaşılamazsa mevcut sayfadaki TÜFE serisi korunur. Yahoo'ya ulaşılamazsa
-ya da veri tutarsızsa betik hata verir ve index.html'e dokunmaz.
+Her varlık için aylık ortalama fiyat + son fiyat üretilir.
+TCMB TÜFE'ye ulaşılamazsa mevcut sayfadaki seri korunur. Yahoo'ya ulaşılamazsa,
+kurlar çok eskiyse ya da veri tutarsızsa betik hata verir ve index.html'e dokunmaz.
 """
-import datetime as dt, html, json, re, statistics, sys, time, urllib.request
+import datetime as dt, html, json, re, statistics, sys, time, urllib.error, urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "src" / "index.template.html"
 OUT = ROOT / "index.html"
+FX_FILE = ROOT / "data" / "tcmb_fx.json"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; reel-getiri-updater)"}
 OZ = 31.1034768
 START = dt.date(2005, 1, 1)
-SYMBOLS = {"usd": "TRY=X", "eur": "EURTRY=X", "gold": "GC=F", "silver": "SI=F", "bist": "XU100.IS", "btc": "BTC-USD"}
+SYMBOLS = {"gold": "GC=F", "silver": "SI=F", "bist": "XU100.IS", "btc": "BTC-USD"}
 TCMB = "https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Istatistikler/Enflasyon+Verileri/Tuketici+Fiyatlari"
 
 
@@ -50,9 +55,56 @@ def yahoo(symbol):
     return days, now, r["meta"].get("regularMarketTime")
 
 
+def tcmb_day(d):
+    """Bir günün USD ve EUR satış kuru; tatil/hafta sonu ise None."""
+    url = f"https://www.tcmb.gov.tr/kurlar/{d:%Y%m}/{d:%d%m%Y}.xml"
+    for i in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+                root = ET.fromstring(r.read())
+            v = {}
+            for c in root.findall("Currency"):
+                if c.get("Kod") in ("USD", "EUR"):
+                    v[c.get("Kod")] = float(c.findtext("ForexSelling")) / float(c.findtext("Unit") or 1)
+            return [round(v["USD"], 4), round(v["EUR"], 4)]
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            err = e
+        except Exception as e:
+            err = e
+        time.sleep(5 * (i + 1))
+    raise RuntimeError(f"TCMB kuru alınamadı ({d}): {err}")
+
+
+def tcmb_fx():
+    fx = json.loads(FX_FILE.read_text()) if FX_FILE.exists() else {}
+    d = dt.date.fromisoformat(max(fx)) + dt.timedelta(days=1) if fx else dt.date(2004, 12, 1)
+    today = dt.datetime.now(dt.UTC).date()
+    added = 0
+    try:
+        while d <= today:
+            if d.weekday() < 5:
+                v = tcmb_day(d)
+                if v:
+                    fx[d.isoformat()] = v
+                    added += 1
+            d += dt.timedelta(days=1)
+    except Exception as e:
+        print("UYARI:", e)
+    if added:
+        FX_FILE.parent.mkdir(exist_ok=True)
+        FX_FILE.write_text(json.dumps(dict(sorted(fx.items())), separators=(",", ":")))
+    last = max(fx)
+    if (today - dt.date.fromisoformat(last)).days > 10:
+        raise RuntimeError(f"TCMB kurları çok eski (son {last}).")
+    print(f"TCMB kurları: {added} yeni gün, son {last}.")
+    return fx, last
+
+
 def prev_fx(fx, day):
     d = dt.date.fromisoformat(day)
-    for _ in range(10):
+    for _ in range(40):
         if d.isoformat() in fx:
             return fx[d.isoformat()]
         d -= dt.timedelta(days=1)
@@ -111,19 +163,21 @@ def main():
         raise RuntimeError("Yeni TÜFE serisi eskisinden kısa, iptal.")
 
     # --- fiyatlar ---
+    fx, fx_last = tcmb_fx()
+    usd = {d: v[0] for d, v in fx.items()}
+    eur = {d: v[1] for d, v in fx.items()}
     raw = {k: yahoo(s) for k, s in SYMBOLS.items()}
-    usd = raw["usd"][0]
     def in_try(days):
         return {d: v * prev_fx(usd, d) for d, v in days.items() if prev_fx(usd, d)}
     series = {
         "altin": {d: v / OZ for d, v in in_try(raw["gold"][0]).items()},
         "gumus": {d: v / OZ for d, v in in_try(raw["silver"][0]).items()},
-        "usd": usd, "eur": raw["eur"][0], "bist": raw["bist"][0],
+        "usd": usd, "eur": eur, "bist": raw["bist"][0],
         "btc": in_try(raw["btc"][0]),
     }
-    usd_now = raw["usd"][1]
+    usd_now = usd[fx_last]
     now = {"altin": raw["gold"][1] * usd_now / OZ, "gumus": raw["silver"][1] * usd_now / OZ,
-           "usd": usd_now, "eur": raw["eur"][1], "bist": raw["bist"][1], "btc": raw["btc"][1] * usd_now}
+           "usd": usd_now, "eur": eur[fx_last], "bist": raw["bist"][1], "btc": raw["btc"][1] * usd_now}
     p = {}
     for k, days in series.items():
         by = {}
@@ -139,7 +193,7 @@ def main():
         if not v or v <= 0 or (ref and not 0.5 < v / ref < 2):
             raise RuntimeError(f"{k}: güncel fiyat şüpheli ({v} / ay ort. {ref})")
     now = {k: float(f"{v:.6g}") for k, v in now.items()}
-    asof = dt.datetime.fromtimestamp(raw["usd"][2] or time.time(), dt.UTC).date().isoformat()
+    asof = fx_last
 
     data = {"start": "2005-01", "cpi": idx, "yoy": yoy, "p": p, "now": now, "asof": asof}
     tpl = TEMPLATE.read_text(encoding="utf-8")
